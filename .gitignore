@@ -8,8 +8,8 @@ node_modules/
 out/
 
 # Local runtime & private data (NEVER commit secrets or private uploads)
-data/
-storage/
+/data/
+/storage/
 !data/.gitkeep
 !storage/.gitkeep
 
