@@ -3,7 +3,7 @@ services:
     name: medicart
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run setup && npm run seed && npm run build
+    buildCommand: npm ci && npm run setup && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_VERSION
