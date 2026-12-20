@@ -1,0 +1,242 @@
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import type { Order, Prescription } from "@/types/domain";
+import { formatDateIST } from "@/lib/utils";
+
+function formatInrPlain(paise: number): string {
+  const rupees = (paise / 100).toFixed(2);
+  return `INR ${rupees}`;
+}
+
+export async function generateInvoicePdf(order: Order): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595.28, 841.89]); // A4
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const mono = await pdf.embedFont(StandardFonts.Courier);
+
+  const forest = rgb(0.11, 0.23, 0.18);
+  const ink = rgb(0.08, 0.08, 0.08);
+  const muted = rgb(0.42, 0.41, 0.38);
+  const border = rgb(0.86, 0.85, 0.81);
+
+  let y = 785;
+
+  // Header
+  page.drawText("MEDICART", { x: 48, y, size: 22, font: bold, color: forest });
+  page.drawText("TAX INVOICE (ACADEMIC DEMONSTRATION)", {
+    x: 330,
+    y: y + 4,
+    size: 9.5,
+    font: bold,
+    color: muted,
+  });
+  y -= 18;
+  page.drawText("Intelligent Healthcare Commerce & Clinical Management", {
+    x: 48,
+    y,
+    size: 9.5,
+    font,
+    color: muted,
+  });
+  page.drawText(`Invoice: ${order.invoiceNumber ?? order.orderNumber}`, {
+    x: 330,
+    y,
+    size: 9.5,
+    font: mono,
+    color: ink,
+  });
+  y -= 14;
+  page.drawText(`Order: ${order.orderNumber}   |   Date: ${formatDateIST(order.createdAt)}`, {
+    x: 330,
+    y,
+    size: 8.5,
+    font,
+    color: muted,
+  });
+
+  y -= 18;
+  page.drawLine({ start: { x: 48, y }, end: { x: 547, y }, thickness: 1, color: border });
+  y -= 24;
+
+  // Billing / Shipping
+  page.drawText("DELIVER TO", { x: 48, y, size: 8.5, font: bold, color: muted });
+  page.drawText("PAYMENT SUMMARY", { x: 330, y, size: 8.5, font: bold, color: muted });
+  y -= 15;
+  page.drawText(order.addressSnapshot.recipientName, { x: 48, y, size: 10.5, font: bold, color: ink });
+  page.drawText(`Status: ${order.paymentStatus.toUpperCase()}`, { x: 330, y, size: 10, font, color: ink });
+  y -= 14;
+  page.drawText(order.addressSnapshot.line1, { x: 48, y, size: 9.5, font, color: ink });
+  page.drawText(`Order Status: ${order.status.replace(/_/g, " ").toUpperCase()}`, {
+    x: 330,
+    y,
+    size: 9.5,
+    font,
+    color: ink,
+  });
+  y -= 13;
+  page.drawText(
+    `${order.addressSnapshot.city}, ${order.addressSnapshot.state} - ${order.addressSnapshot.pincode}`,
+    { x: 48, y, size: 9.5, font, color: ink }
+  );
+  y -= 13;
+  page.drawText(`Phone: ${order.addressSnapshot.phone}`, { x: 48, y, size: 9.5, font, color: muted });
+
+  y -= 28;
+  // Table header
+  page.drawRectangle({ x: 48, y: y - 4, width: 499, height: 22, color: rgb(0.95, 0.94, 0.92) });
+  page.drawText("ITEM DESCRIPTION", { x: 56, y: y + 3, size: 8.5, font: bold, color: ink });
+  page.drawText("QTY", { x: 325, y: y + 3, size: 8.5, font: bold, color: ink });
+  page.drawText("UNIT PRICE", { x: 380, y: y + 3, size: 8.5, font: bold, color: ink });
+  page.drawText("AMOUNT", { x: 472, y: y + 3, size: 8.5, font: bold, color: ink });
+  y -= 24;
+
+  for (const item of order.items) {
+    page.drawText(item.name.slice(0, 42), { x: 56, y, size: 9.5, font: bold, color: ink });
+    page.drawText(String(item.quantity), { x: 330, y, size: 9.5, font, color: ink });
+    page.drawText(formatInrPlain(item.unitPricePaise), { x: 380, y, size: 9.5, font: mono, color: ink });
+    page.drawText(formatInrPlain(item.lineTotalPaise), { x: 472, y, size: 9.5, font: mono, color: ink });
+    y -= 12;
+    page.drawText(
+      `${item.strength} · ${item.dosageForm}${item.batchNumber ? ` · Batch ${item.batchNumber}` : ""}`,
+      { x: 56, y, size: 8, font, color: muted }
+    );
+    y -= 16;
+    page.drawLine({ start: { x: 48, y: y + 6 }, end: { x: 547, y: y + 6 }, thickness: 0.5, color: border });
+  }
+
+  y -= 14;
+  const drawTotalRow = (label: string, value: string, strong = false) => {
+    page.drawText(label, { x: 350, y, size: strong ? 11 : 9.5, font: strong ? bold : font, color: strong ? ink : muted });
+    page.drawText(value, { x: 465, y, size: strong ? 11 : 9.5, font: strong ? bold : mono, color: ink });
+    y -= strong ? 20 : 16;
+  };
+
+  drawTotalRow("Subtotal", formatInrPlain(order.subtotalPaise));
+  if (order.discountPaise > 0) {
+    drawTotalRow(`Discount (${order.couponCode ?? ""})`, `- ${formatInrPlain(order.discountPaise)}`);
+  }
+  drawTotalRow("Estimated GST", formatInrPlain(order.taxPaise));
+  drawTotalRow("Delivery", order.deliveryFeePaise === 0 ? "FREE" : formatInrPlain(order.deliveryFeePaise));
+  page.drawLine({ start: { x: 350, y: y + 8 }, end: { x: 547, y: y + 8 }, thickness: 1, color: forest });
+  drawTotalRow("TOTAL PAID (DEMO)", formatInrPlain(order.totalPaise), true);
+
+  // Disclaimer footer
+  page.drawLine({ start: { x: 48, y: 78 }, end: { x: 547, y: 78 }, thickness: 0.75, color: border });
+  page.drawText(
+    "This document is a synthetic invoice generated by the MEDICART academic demonstration platform.",
+    { x: 48, y: 60, size: 8, font, color: muted }
+  );
+  page.drawText(
+    "No real currency transaction or commercial pharmacy sale occurred.",
+    { x: 48, y: 48, size: 8, font, color: muted }
+  );
+
+  return pdf.save();
+}
+
+export async function generatePrescriptionPdf(rx: Prescription): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595.28, 841.89]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const mono = await pdf.embedFont(StandardFonts.Courier);
+
+  const forest = rgb(0.11, 0.23, 0.18);
+  const ink = rgb(0.08, 0.08, 0.08);
+  const muted = rgb(0.42, 0.41, 0.38);
+  const border = rgb(0.86, 0.85, 0.81);
+
+  let y = 785;
+  page.drawText("MEDICART CLINICAL", { x: 48, y, size: 19, font: bold, color: forest });
+  page.drawText(`Rx Code: ${rx.prescriptionCode}`, { x: 400, y: y + 2, size: 10, font: mono, color: ink });
+  y -= 16;
+  page.drawText(`Prescribing Clinician: ${rx.doctorName}`, { x: 48, y, size: 11, font: bold, color: ink });
+  page.drawText(`Issued: ${rx.issuedDate}`, { x: 400, y, size: 9, font, color: muted });
+  y -= 14;
+  if (rx.doctorRegistrationNumber) {
+    page.drawText(`Reg. No: ${rx.doctorRegistrationNumber} (Academic Demo Profile)`, {
+      x: 48,
+      y,
+      size: 9,
+      font,
+      color: muted,
+    });
+  }
+  page.drawText(`Valid Until: ${rx.validUntil}`, { x: 400, y, size: 9, font, color: muted });
+
+  y -= 18;
+  page.drawLine({ start: { x: 48, y }, end: { x: 547, y }, thickness: 1.2, color: forest });
+  y -= 24;
+
+  page.drawText(`PATIENT: ${rx.patientName}`, { x: 48, y, size: 11, font: bold, color: ink });
+  page.drawText(`STATUS: ${rx.status.replace(/_/g, " ").toUpperCase()}`, {
+    x: 400,
+    y,
+    size: 9,
+    font: bold,
+    color: forest,
+  });
+
+  y -= 30;
+  page.drawText("Rx", { x: 48, y, size: 22, font: bold, color: forest });
+  y -= 20;
+
+  for (let i = 0; i < rx.medicines.length; i++) {
+    const m = rx.medicines[i]!;
+    page.drawText(`${i + 1}. ${m.medicineName} (${m.strength})`, {
+      x: 56,
+      y,
+      size: 11,
+      font: bold,
+      color: ink,
+    });
+    y -= 14;
+    page.drawText(`   Composition: ${m.saltComposition}  |  Form: ${m.dosageForm}`, {
+      x: 56,
+      y,
+      size: 8.5,
+      font,
+      color: muted,
+    });
+    y -= 14;
+    page.drawText(
+      `   Dosage: ${m.dosage}   |   Frequency: ${m.frequency}   |   Duration: ${m.duration}`,
+      { x: 56, y, size: 9.5, font, color: ink }
+    );
+    y -= 13;
+    if (m.instructions) {
+      page.drawText(`   Instructions: ${m.instructions}`, { x: 56, y, size: 8.5, font, color: muted });
+      y -= 13;
+    }
+    page.drawLine({ start: { x: 56, y: y + 4 }, end: { x: 540, y: y + 4 }, thickness: 0.5, color: border });
+    y -= 14;
+  }
+
+  if (rx.generalAdvice) {
+    y -= 10;
+    page.drawText("CLINICAL ADVICE", { x: 48, y, size: 9, font: bold, color: forest });
+    y -= 15;
+    page.drawText(rx.generalAdvice.slice(0, 120), { x: 48, y, size: 9.5, font, color: ink });
+    y -= 16;
+  }
+
+  if (rx.followUpDate) {
+    page.drawText(`Follow-up Date: ${rx.followUpDate}`, { x: 48, y, size: 9.5, font: bold, color: ink });
+  }
+
+  // Verification hash footer
+  page.drawLine({ start: { x: 48, y: 92 }, end: { x: 547, y: 92 }, thickness: 0.75, color: border });
+  page.drawText(`Privacy-Preserving Verification Ref: ${rx.verificationHash}`, {
+    x: 48,
+    y: 74,
+    size: 8.5,
+    font: mono,
+    color: forest,
+  });
+  page.drawText(
+    "SYNTHETIC ACADEMIC DEMONSTRATION PRESCRIPTION — Not valid for real-world pharmaceutical dispensing.",
+    { x: 48, y: 56, size: 8, font, color: muted }
+  );
+
+  return pdf.save();
+}

@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js build output
+.next/
+out/
+
+# Local runtime & private data (NEVER commit secrets or private uploads)
+data/
+storage/
+!data/.gitkeep
+!storage/.gitkeep
+
+# Env & secrets
+.env
+.env.local
+.env.*.local
+
+# Test outputs
+coverage/
+test-results/
+playwright-report/
+.medicart.pid
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*

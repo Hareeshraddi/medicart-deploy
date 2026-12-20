@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: medicart
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run setup && npm run seed && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: NEXT_PUBLIC_APP_URL
+        fromService:
+          type: web
+          name: medicart
+          property: host
+      - key: MEDICART_SECRET_KEY
+        generateValue: true
+      - key: MEDICART_DEMO_MODE
+        value: "true"
+      - key: MEDICART_ENABLE_EXTERNAL_PROVIDERS
+        value: "true"
